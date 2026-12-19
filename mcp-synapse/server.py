@@ -1,6 +1,7 @@
 """Synapse MCP server for the new server.
 
 Read-only by default. Writes require MCP_ALLOW_WRITES=1.
+Single source of truth: ../data/synapse-unified-registry.json (no siloed copies).
 Test records: Persian name must contain the word for test and must not
 contain the forbidden word. Print preview and SMS are never invoked.
 """
@@ -15,6 +16,7 @@ BASE_URL = os.environ.get("SYNAPSE_BASE_URL", "").rstrip("/")
 TOKEN = os.environ.get("SYNAPSE_API_TOKEN", "")
 ALLOW_WRITES = os.environ.get("MCP_ALLOW_WRITES", "0") == "1"
 BASELINE_PATH = Path(os.environ.get("GEN6_BASELINE_PATH", Path(__file__).with_name("gen6-baseline.json")))
+REGISTRY_PATH = Path(os.environ.get("SYNAPSE_REGISTRY_PATH", Path(__file__).resolve().parent.parent / "data" / "synapse-unified-registry.json"))
 TEST_WORD = "\u062a\u0633\u062a"
 FORBIDDEN_WORD = "\u0645\u06cc\u0648\u0632"
 
@@ -23,10 +25,33 @@ def load_baseline() -> dict:
     return json.loads(BASELINE_PATH.read_text(encoding="utf-8"))
 
 
+def load_registry() -> dict:
+    return json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
+
+
 @mcp.tool()
 def synapse_health() -> dict:
     """Low-pressure reachability check for the Synapse API."""
-    return {"base_url_configured": bool(BASE_URL), "token_configured": bool(TOKEN), "writes_enabled": ALLOW_WRITES}
+    return {"base_url_configured": bool(BASE_URL), "token_configured": bool(TOKEN), "writes_enabled": ALLOW_WRITES, "registry_exists": REGISTRY_PATH.exists()}
+
+
+@mcp.tool()
+def synapse_registry_summary() -> dict:
+    """Unified registry: totals definitions, roles, modules, phases, coverage."""
+    data = load_registry()
+    return {
+        "totals_definitions": data.get("totals_definitions", []),
+        "synapse_counts": data.get("synapse_counts", {}),
+        "gen6_baseline": data.get("gen6_baseline", {}),
+        "phases": data.get("phases", []),
+        "coverage": data.get("coverage", {}),
+    }
+
+
+@mcp.tool()
+def synapse_list_roles() -> list:
+    """All 24 Synapse roles with QA verdicts, from the unified registry."""
+    return load_registry().get("roles", [])
 
 
 @mcp.tool()
